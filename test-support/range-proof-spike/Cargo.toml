@@ -1,0 +1,17 @@
+[package]
+name = "range-proof-spike"
+version = "0.1.0"
+authors = ["Parity Technologies <admin@parity.io>"]
+description = "Range proof spike using trie-db compact encoding"
+license = "Apache-2.0"
+edition = "2021"
+
+[dependencies]
+trie-db = { path = "../../trie-db", version = "0.31.0" }
+hash-db = { path = "../../hash-db", version = "0.16.0" }
+memory-db = { path = "../../memory-db", version = "0.34.0" }
+reference-trie = { path = "../reference-trie", version = "0.29.0" }
+hash256-std-hasher = { path = "../../hash256-std-hasher", version = "0.15.2" }
+sha2 = "0.10"
+
+[dev-dependencies]

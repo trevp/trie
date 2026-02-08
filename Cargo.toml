@@ -12,5 +12,6 @@ members = [
 	"trie-eip1186",
 	"trie-eip1186/test",
 	"trie-root",
-	"trie-root/test"
+	"trie-root/test",
+	"test-support/range-proof-spike"
 ]

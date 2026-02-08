@@ -27,6 +27,8 @@ mod iterator;
 #[cfg(test)]
 mod proof;
 #[cfg(test)]
+mod range_proof;
+#[cfg(test)]
 mod recorder;
 #[cfg(test)]
 mod sectriedb;

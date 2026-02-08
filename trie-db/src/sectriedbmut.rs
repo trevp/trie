@@ -14,7 +14,7 @@
 
 use crate::{
 	triedbmut::TrieDBMutBuilder, CError, DBValue, Result, TrieDBMut, TrieHash, TrieLayout, TrieMut,
-	Value,
+	TrieRecorder, Value,
 };
 use hash_db::{HashDB, Hasher};
 
@@ -46,6 +46,17 @@ where
 		root: &'db mut TrieHash<L>,
 	) -> Self {
 		SecTrieDBMut { raw: TrieDBMutBuilder::from_existing(db, root).build() }
+	}
+
+	/// Create a new trie with the backing database `db` and `root`, using a recorder.
+	pub fn from_existing_with_recorder(
+		db: &'db mut dyn HashDB<L::Hash, DBValue>,
+		root: &'db mut TrieHash<L>,
+		recorder: &'db mut dyn TrieRecorder<TrieHash<L>>,
+	) -> Self {
+		SecTrieDBMut {
+			raw: TrieDBMutBuilder::from_existing(db, root).with_recorder(recorder).build(),
+		}
 	}
 
 	/// Get the backing database.

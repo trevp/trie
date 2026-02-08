@@ -51,6 +51,8 @@ use node::NodeOwned;
 
 pub mod node;
 pub mod proof;
+#[cfg(feature = "std")]
+pub mod range;
 pub mod recorder;
 pub mod sectriedb;
 pub mod sectriedbmut;

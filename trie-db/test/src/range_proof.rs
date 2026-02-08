@@ -426,66 +426,101 @@ fn t15_after_mutations_old_root_fails() {
 }
 
 #[test]
-fn t16_proof_size_measurement_n1000() {
-	let (db, root) = build_sequential_trie(1000);
+fn t16_proof_size_measurement() {
+	for &count in &[100u64, 1000u64, 10_000u64] {
+		let (db, root) = build_sequential_trie(count);
 
-	let (_, full_proof) = generate_range_proof::<Layout>(&db, &root, None, None).unwrap();
-	let full_total: usize = full_proof.encoded_nodes().iter().map(Vec::len).sum();
-	let (_, hundred_proof) =
-		generate_range_proof::<Layout>(&db, &root, Some(&make_key(451)), Some(&make_key(550)))
-			.unwrap();
-	let hundred_total: usize = hundred_proof.encoded_nodes().iter().map(Vec::len).sum();
+		let (full_items, full_proof) =
+			generate_range_proof::<Layout>(&db, &root, None, None).unwrap();
+		let full_total: usize = full_proof.encoded_nodes().iter().map(Vec::len).sum();
+		let full_values: usize = full_items.iter().map(|(_, value)| value.len()).sum();
+		let full_overhead = full_total.saturating_sub(full_values);
 
-	eprintln!(
-		"T16 size (N=1000): full={} bytes, 100-key-range={} bytes",
-		full_total, hundred_total
-	);
-	assert!(full_total > 0);
-	assert!(hundred_total > 0);
+		let range_end = 100u64.min(count);
+		let (_, hundred_proof) = generate_range_proof::<Layout>(
+			&db,
+			&root,
+			Some(&make_key(1)),
+			Some(&make_key(range_end)),
+		)
+		.unwrap();
+		let hundred_total: usize = hundred_proof.encoded_nodes().iter().map(Vec::len).sum();
+
+		eprintln!(
+			"T16 size (N={}): full_total={} full_overhead={} 100-key-range={}",
+			count, full_total, full_overhead, hundred_total
+		);
+
+		assert!(full_total > 0);
+		assert!(hundred_total > 0);
+		if count <= 10_000 {
+			assert!(
+				full_overhead < 50 * 1024,
+				"proof overhead threshold failed for N={count}: {} bytes",
+				full_overhead
+			);
+		}
+	}
 }
 
 #[test]
-fn t17_generation_and_verification_latency_n1000() {
-	let (db, root) = build_sequential_trie(1000);
-	let start_key = make_key(401);
-	let end_key = make_key(500);
+fn t17_generation_and_verification_latency() {
+	for &count in &[100u64, 1000u64, 10_000u64] {
+		let (db, root) = build_sequential_trie(count);
+		let (start_id, end_id, point_id) = match count {
+			100 => (1, 100, 50),
+			1000 => (401, 500, 450),
+			10_000 => (4901, 5000, 4950),
+			_ => unreachable!(),
+		};
+		let leaf_count = (end_id - start_id + 1) as u128;
+		let start_key = make_key(start_id);
+		let end_key = make_key(end_id);
 
-	let gen_start = Instant::now();
-	let (_, proof) =
-		generate_range_proof::<Layout>(&db, &root, Some(&start_key), Some(&end_key)).unwrap();
-	let generate_elapsed = gen_start.elapsed();
+		let gen_start = Instant::now();
+		let (_, proof) =
+			generate_range_proof::<Layout>(&db, &root, Some(&start_key), Some(&end_key)).unwrap();
+		let generate_elapsed = gen_start.elapsed();
 
-	let repeats = 20u32;
-	let verify_start = Instant::now();
-	for _ in 0..repeats {
-		let _ = proof.verify::<Layout>(&root, Some(&start_key), Some(&end_key)).unwrap();
+		let repeats = 20u32;
+		let verify_start = Instant::now();
+		for _ in 0..repeats {
+			let _ = proof.verify::<Layout>(&root, Some(&start_key), Some(&end_key)).unwrap();
+		}
+		let range_verify_total = verify_start.elapsed();
+		let range_verify_per_leaf_ns =
+			range_verify_total.as_nanos() / (repeats as u128 * leaf_count);
+
+		let point_key = make_key(point_id);
+		let point_key_bytes = point_key.as_bytes().to_vec();
+		let point_value = TrieDBBuilder::<Layout>::new(&db, &root)
+			.build()
+			.get(&point_key_bytes)
+			.unwrap()
+			.unwrap();
+		let point_proof =
+			generate_proof::<_, Layout, _, _>(&db, &root, [&point_key_bytes]).unwrap();
+		let point_items = [(&point_key_bytes[..], Some(point_value.as_slice()))];
+
+		let point_verify_start = Instant::now();
+		for _ in 0..repeats {
+			verify_proof::<Layout, _, _, _>(&root, &point_proof, point_items.iter()).unwrap();
+		}
+		let point_verify_total = point_verify_start.elapsed();
+		let point_verify_ns = point_verify_total.as_nanos() / repeats as u128;
+
+		eprintln!(
+			"T17 latency (N={}): generate={:?}, range_verify_per_leaf={}ns, point_verify={}ns",
+			count, generate_elapsed, range_verify_per_leaf_ns, point_verify_ns
+		);
+
+		assert!(
+			range_verify_per_leaf_ns <= point_verify_ns.saturating_mul(2).saturating_add(1),
+			"amortized verify threshold failed for N={count}: {} > {}",
+			range_verify_per_leaf_ns,
+			point_verify_ns.saturating_mul(2).saturating_add(1)
+		);
 	}
-	let range_verify_total = verify_start.elapsed();
-	let range_verify_per_leaf_ns = range_verify_total.as_nanos() / (repeats as u128 * 100u128);
-
-	let point_key = make_key(450);
-	let point_key_bytes = point_key.as_bytes().to_vec();
-	let point_value = TrieDBBuilder::<Layout>::new(&db, &root)
-		.build()
-		.get(&point_key_bytes)
-		.unwrap()
-		.unwrap();
-	let point_proof = generate_proof::<_, Layout, _, _>(&db, &root, [&point_key_bytes]).unwrap();
-	let point_items = [(&point_key_bytes[..], Some(point_value.as_slice()))];
-
-	let point_verify_start = Instant::now();
-	for _ in 0..repeats {
-		verify_proof::<Layout, _, _, _>(&root, &point_proof, point_items.iter()).unwrap();
-	}
-	let point_verify_total = point_verify_start.elapsed();
-	let point_verify_ns = point_verify_total.as_nanos() / repeats as u128;
-
-	eprintln!(
-		"T17 latency (N=1000): generate={:?}, range_verify_per_leaf={}ns, point_verify={}ns",
-		generate_elapsed, range_verify_per_leaf_ns, point_verify_ns
-	);
-
-	assert!(range_verify_per_leaf_ns <= point_verify_ns.saturating_mul(2).saturating_add(1));
 }
 
 #[test]

@@ -11,11 +11,14 @@ edition = "2018"
 log = "0.4"
 smallvec = { version = "1.0.0", features = ["union", "const_new"] }
 hash-db = { path = "../hash-db", default-features = false, version = "0.16.0"}
+memory-db = { path = "../memory-db", default-features = false, version = "0.34.0", optional = true }
 rustc-hex = { version = "2.1.0", default-features = false, optional = true }
 
 [features]
 default = ["std"]
 std = [
   "hash-db/std",
+  "memory-db",
+  "memory-db/std",
   "rustc-hex",
 ]
